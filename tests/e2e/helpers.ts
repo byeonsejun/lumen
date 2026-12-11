@@ -30,10 +30,18 @@ export async function cartSettled(page: Page) {
 }
 
 /**
- * 3D 장면 위 이름표를 누른다. 장면이 바뀌는 동안 이름표는 화면 밖에 있을 수 있는데, 그때 click() 하면 Playwright 가
- * 이름표를 보이게 하려고 페이지를 스크롤하고, 쇼룸은 스크롤로 장면을 정하므로 앞 장면으로 돌아가 이름표가 사라진다
+ * 3D 장면 위 이름표를 누른다. locator.click() 을 쓰지 않는다 — 이름표가 움직이는 중이면 Playwright 가 다시 시도하면서
+ * 페이지를 일부러 스크롤하는데, 쇼룸은 스크롤로 장면을 정하므로 앞 장면으로 돌아가 이름표가 사라진다.
+ * 멈출 때까지 기다렸다가 그 자리를 마우스로 누른다
  */
 export async function clickLabel(label: Locator) {
-  await expect(label).toBeInViewport({ ratio: 1 });
-  await label.click();
+  let last = { x: NaN, y: NaN };
+  await expect(async () => {
+    const b = (await label.boundingBox())!;
+    const now = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    const moved = Math.hypot(now.x - last.x, now.y - last.y);
+    last = now;
+    expect(moved).toBeLessThan(0.5);
+  }).toPass({ intervals: [300], timeout: 30_000 });
+  await label.page().mouse.click(last.x, last.y);
 }
