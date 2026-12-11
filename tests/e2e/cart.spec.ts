@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { getFeatured } from "../../src/catalog/query";
-import { cartSettled, loginAsDemo } from "./helpers";
+import { cartSettled, clickLabel, loginAsDemo } from "./helpers";
 
 const featured = getFeatured();
 
@@ -97,7 +97,7 @@ test("쇼룸 둘러보기 이름표 옆 + 로 담는다", async ({ page }) => {
   await page.goto("/?renderer=webgl2"); // 헤드리스는 GPU 가 없어 기본이 사진 — 3D 를 직접 켠다
   await scrollShowroom(page, featured.length + 3);
   await expect(page.getByTestId("showroom-explore")).toBeVisible();
-  await page.getByTestId(`room-add-${featured[1].slug}`).click();
+  await clickLabel(page.getByTestId(`room-add-${featured[1].slug}`));
   await expect(page.getByTestId("cart-count")).toHaveText("1");
 });
 

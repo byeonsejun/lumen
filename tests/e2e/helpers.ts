@@ -1,5 +1,5 @@
 import { Pool } from "@neondatabase/serverless";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { config } from "dotenv";
 import { configureNeon } from "@/server/neon";
 
@@ -27,4 +27,21 @@ export async function loginAsDemo(page: Page, callbackUrl?: string) {
 /** 장바구니 저장이 서버까지 끝났는지(로그인 상태) — 바로 다른 페이지로 이동하면 진행 중인 요청이 끊긴다 */
 export async function cartSettled(page: Page) {
   await expect(page.getByTestId("cart-link")).not.toHaveAttribute("data-sync", "syncing", { timeout: 15_000 });
+}
+
+/**
+ * 3D 장면 위 이름표를 누른다. locator.click() 을 쓰지 않는다 — 이름표가 움직이는 중이면 Playwright 가 다시 시도하면서
+ * 페이지를 일부러 스크롤하는데, 쇼룸은 스크롤로 장면을 정하므로 앞 장면으로 돌아가 이름표가 사라진다.
+ * 멈출 때까지 기다렸다가 그 자리를 마우스로 누른다
+ */
+export async function clickLabel(label: Locator) {
+  let last = { x: NaN, y: NaN };
+  await expect(async () => {
+    const b = (await label.boundingBox())!;
+    const now = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    const moved = Math.hypot(now.x - last.x, now.y - last.y);
+    last = now;
+    expect(moved).toBeLessThan(0.5);
+  }).toPass({ intervals: [300], timeout: 30_000 });
+  await label.page().mouse.click(last.x, last.y);
 }

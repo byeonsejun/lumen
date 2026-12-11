@@ -11,6 +11,7 @@ import { posterUrl } from "@/three/models";
 import { useQuality } from "@/three/quality/store";
 import { AddFurnitureDrawer } from "./AddFurnitureDrawer";
 import { arrangeRoom, type Placement } from "./arrange";
+import { FloorPlan } from "./FloorPlan";
 import type { PlannedItem } from "./PlannerScene";
 import { arrangeInto, clampSize, DEFAULT_HEIGHT, moveTo, overlapping, placementKey, reconcile, ROOM_LIMITS, rotate, shrinkRoom, surfaceY, type RoomSize } from "./planner";
 import { useRoomStore } from "./useRoomStore";
@@ -100,8 +101,13 @@ export function RoomPlanner() {
   };
 
   return (
-    <div className={`grid min-h-svh pt-16 ${noRender ? "" : "lg:grid-cols-[3fr_2fr]"}`}>
-      {!noRender && (
+    <div className="grid min-h-svh pt-16 lg:grid-cols-[3fr_2fr]">
+      {noRender ? (
+        <div className="relative h-[50svh] px-2 pb-8 lg:sticky lg:top-0 lg:h-svh lg:px-8 lg:pb-12 lg:pt-20">
+          <FloorPlan size={size} items={planned} selected={selected} overlaps={overlaps} onSelect={store.select} onMove={onMove} />
+          <p className="pointer-events-none absolute bottom-3 left-4 text-xs text-muted">가구를 눌러 끌기 · 한 칸 50cm</p>
+        </div>
+      ) : (
         <div data-testid="room-stage" data-scene={sceneReady ? "ready" : "loading"} className="relative h-[50svh] lg:sticky lg:top-0 lg:h-svh [&_canvas]:touch-none">
           {/* 캔버스 위 손가락은 페이지를 스크롤하지 않는다 — 가구를 끌거나 시점을 돌린다 */}
           <Stage3D poster={posterUrl(items[0]?.product.polyhavenId ?? "sofa_02", 1024)} posterAlt="" className="h-full w-full" fallback={null}>
@@ -110,16 +116,9 @@ export function RoomPlanner() {
           <p className="pointer-events-none absolute bottom-3 left-4 text-xs text-muted">가구를 눌러 끌기 · 빈 곳을 끌어 둘러보기</p>
         </div>
       )}
-      <section className={`px-5 pb-16 pt-6 sm:px-8 ${noRender ? "mx-auto w-full max-w-2xl" : "lg:pt-10"}`}>
+      <section className="px-5 pb-16 pt-6 sm:px-8 lg:pt-10">
         <h1 className="text-2xl font-light">내 방에 놓아 보기</h1>
-        {noRender && (
-          <p className="mt-4 text-sm text-muted">
-            이 기기에서는 3D 를 그릴 수 없어요.{" "}
-            <Link href="/cart" className="text-accent underline-offset-4 hover:underline">
-              장바구니로
-            </Link>
-          </p>
-        )}
+        {noRender && <p className="mt-3 text-sm text-muted">이 기기에서는 3D 대신 위에서 본 평면도로 보여 드려요</p>}
 
         <fieldset className="mt-6">
           <legend className="text-sm text-muted">방 크기 (m)</legend>
@@ -137,9 +136,11 @@ export function RoomPlanner() {
           <ToolButton testid="room-rotate-right" label="오른쪽으로 돌리기 (E)" disabled={!selected} onClick={() => turn(-1)}>
             돌리기 ⟳
           </ToolButton>
-          <ToolButton testid="room-top-view" label="위에서 보기" pressed={store.topView} onClick={store.toggleTopView}>
-            위에서 보기
-          </ToolButton>
+          {!noRender && (
+            <ToolButton testid="room-top-view" label="위에서 보기" pressed={store.topView} onClick={store.toggleTopView}>
+              위에서 보기
+            </ToolButton>
+          )}
           <ToolButton testid="room-reset" label="처음 배치로" onClick={store.reset}>
             처음 배치로
           </ToolButton>

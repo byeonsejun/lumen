@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { clickLabel } from "./helpers";
 import { getFeatured } from "../../src/catalog/query";
 
 const featured = getFeatured();
@@ -43,7 +44,7 @@ test("끝까지 스크롤하면 방을 둘러보고, 가구를 누르면 상세�
   await scrollToSegment(page, segments);
   await expect(page.getByTestId("showroom-explore")).toBeVisible();
   const target = featured[1];
-  await page.getByTestId(`room-hotspot-${target.slug}`).click();
+  await clickLabel(page.getByTestId(`room-hotspot-${target.slug}`));
   await expect(page).toHaveURL(new RegExp(`/products/${target.slug}$`));
 });
 
