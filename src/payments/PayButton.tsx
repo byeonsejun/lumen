@@ -22,6 +22,11 @@ export function PayButton({ recipient, amountLabel }: { recipient: Recipient; am
     setError(null);
     const r = await startPaymentAction(recipient);
     if ("error" in r) {
+      // 앞선 결제가 이미 끝났거나 아직 확인 중 — 새로 결제하지 않고 그 주문으로 간다
+      if (r.error === "already-paid" || r.error === "unconfirmed") {
+        window.location.assign(r.error === "already-paid" ? `/orders/${r.orderId}/complete` : `/checkout/pending?orderId=${r.orderId}`);
+        return;
+      }
       setError(MESSAGES[r.error] ?? "결제를 시작하지 못했어요");
       setBusy(false);
       return;

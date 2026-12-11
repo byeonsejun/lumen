@@ -15,5 +15,6 @@ export async function GET(request: NextRequest) {
     sim ? simulatedConfirm : tossConfirm,
   );
   if (r.result === "rejected") return NextResponse.redirect(new URL(`/checkout/fail?reason=${r.reason}`, url));
+  if (r.result === "unconfirmed") return NextResponse.redirect(new URL(`/checkout/pending?orderId=${r.orderId}`, url));
   return NextResponse.redirect(new URL(`/orders/${r.orderId}/complete`, url));
 }

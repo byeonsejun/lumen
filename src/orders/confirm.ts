@@ -1,10 +1,10 @@
 import { subtractOrdered } from "@/cart/repo";
 import { amountMatches } from "@/commerce/pricing";
+import { PaymentRejected, type Approval, type PaymentConfirm } from "@/payments/result";
 import { db } from "@/server/db";
 
-export type TossConfirm = (args: { paymentKey: string; orderId: string; amount: number }) => Promise<{ method: string; approvedAt: string }>;
 export type ConfirmResult =
-  | { result: "paid" | "already-paid"; orderId: string }
+  | { result: "paid" | "already-paid" | "unconfirmed"; orderId: string }
   | { result: "rejected"; reason: "not-found" | "amount-mismatch" | "pg-failed" };
 
 /**
@@ -12,12 +12,13 @@ export type ConfirmResult =
  * - 내 주문이 아니거나 파라미터가 없으면 not-found
  * - 금액이 저장된 합계와 다르면 승인하지 않고 FAILED (브라우저에서 금액을 바꾼 경우)
  * - 이미 PAID 면 승인을 다시 부르지 않는다 (새로고침 · 뒤로 가기)
+ * - 토스가 거절하면 FAILED. 승인됐는지 모르면 PENDING 그대로 두고 unconfirmed — 실패로 바꾸면 다시 결제해 두 번 나갈 수 있다
  * - 성공하면 PAID 로 바꾸고 주문한 수량만큼만 장바구니에서 뺀다
  */
 export async function confirmOrder(
   userId: string,
   params: { paymentKey: string | null; orderId: string | null; amount: string | null },
-  toss: TossConfirm,
+  toss: PaymentConfirm,
 ): Promise<ConfirmResult> {
   const { paymentKey, orderId, amount } = params;
   if (!paymentKey || !orderId) return { result: "rejected", reason: "not-found" };
@@ -25,23 +26,38 @@ export async function confirmOrder(
   if (!order) return { result: "rejected", reason: "not-found" };
   if (order.status === "PAID") return { result: "already-paid", orderId };
   if (!amountMatches(order.totalKRW, amount)) {
-    await db().order.updateMany({ where: { id: orderId, status: "PENDING" }, data: { status: "FAILED" } });
+    await db().order.updateMany({ where: { id: orderId, status: "PENDING", paymentKey: null }, data: { status: "FAILED" } });
     return { result: "rejected", reason: "amount-mismatch" };
   }
-  let approved: { method: string; approvedAt: string };
+  // 승인을 부르기 전에 남긴다. PENDING + paymentKey = "승인을 시도했고 결과를 아직 모르는 주문"(서버가 도중에 죽어도 남는다)
+  await db().order.updateMany({ where: { id: orderId, status: { not: "PAID" } }, data: { status: "PENDING", paymentKey } });
+  let approved: Approval;
   try {
     approved = await toss({ paymentKey, orderId, amount: order.totalKRW });
   } catch (e) {
     console.warn("[confirmOrder] 토스 승인 실패", orderId, e);
-    await db().order.updateMany({ where: { id: orderId, status: { not: "PAID" } }, data: { status: "FAILED" } });
+    if (!(e instanceof PaymentRejected)) return { result: "unconfirmed", orderId };
+    await markFailed(orderId);
     return { result: "rejected", reason: "pg-failed" };
   }
+  return { result: (await markPaid(userId, order, approved)) ? "paid" : "already-paid", orderId };
+}
+
+export async function markFailed(orderId: string): Promise<void> {
+  await db().order.updateMany({ where: { id: orderId, status: { not: "PAID" } }, data: { status: "FAILED" } });
+}
+
+/** PAID 로 바꾸고 주문한 수량만큼 장바구니에서 뺀다. 동시에 들어온 다른 쪽이 먼저 했으면 false */
+export async function markPaid(
+  userId: string,
+  order: { id: string; items: { productSlug: string; quantity: number; color: string }[] },
+  approved: Approval,
+): Promise<boolean> {
   const { count } = await db().order.updateMany({
-    where: { id: orderId, status: { not: "PAID" } },
-    data: { status: "PAID", paymentKey, method: approved.method, paidAt: new Date(approved.approvedAt) },
+    where: { id: order.id, status: { not: "PAID" } },
+    data: { status: "PAID", method: approved.method, paidAt: new Date(approved.approvedAt) },
   });
-  // 동시에 두 번 들어와 다른 쪽이 먼저 PAID 로 바꿨다면 장바구니는 그쪽이 이미 뺐다
-  if (count === 0) return { result: "already-paid", orderId };
+  if (count === 0) return false;
   await subtractOrdered(userId, order.items.map((i) => ({ slug: i.productSlug, quantity: i.quantity, ...(i.color ? { color: i.color } : {}) })));
-  return { result: "paid", orderId };
+  return true;
 }

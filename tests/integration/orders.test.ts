@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readCart, writeLine } from "@/cart/repo";
 import { createOrder } from "@/orders/create";
 import { confirmOrder } from "@/orders/confirm";
+import { PaymentRejected } from "@/payments/result";
 import { db } from "@/server/db";
 import { createDemoUser } from "@/server/users";
 import { track } from "./helpers";
@@ -101,7 +102,7 @@ describe("confirmOrder", () => {
   it("토스 승인 실패면 pg-failed · FAILED · 장바구니 그대로", async () => {
     const { orderId, amount } = await setupOrder(u, [["ember-sofa", 1]]);
     const toss = vi.fn(async () => {
-      throw new Error("REJECT_CARD_COMPANY");
+      throw new PaymentRejected("REJECT_CARD_COMPANY");
     });
     expect(await confirmOrder(u, { paymentKey: "k", orderId, amount: String(amount) }, toss)).toEqual({ result: "rejected", reason: "pg-failed" });
     expect((await db().order.findUnique({ where: { id: orderId } }))!.status).toBe("FAILED");
