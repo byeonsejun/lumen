@@ -78,5 +78,5 @@ test("카탈로그에 없는 상품이 든 옛 주문도 상세가 열린다", a
   await page.goto(`/orders/${id}`);
   await expect(page.getByText("Retired 의자").first()).toBeVisible();
   await page.goto(`/orders/${id}/complete`);
-  await expect(page.getByText("주문이 완료됐어요")).toBeVisible();
+  await expect(page.getByRole("main").getByText("주문이 완료됐어요")).toBeVisible();
 });
