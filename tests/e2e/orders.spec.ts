@@ -1,8 +1,5 @@
-import { config } from "dotenv";
 import { expect, test, type Page } from "@playwright/test";
-import { cartSettled, loginAsDemo } from "./helpers";
-
-config({ path: ".env.local" }); // dev 브랜치에만 쓴다
+import { cartSettled, loginAsDemo, sql } from "./helpers";
 
 async function buy(page: Page, slug: string) {
   await page.goto(`/products/${slug}`);
@@ -67,14 +64,17 @@ test("남의 주문은 404", async ({ browser }) => {
 test("카탈로그에 없는 상품이 든 옛 주문도 상세가 열린다", async ({ page }) => {
   await loginAsDemo(page);
   const userId = await viewerId(page);
-  // 생성된 Prisma 클라이언트는 ESM 전용이라 Playwright(CJS 변환)에서 못 불러온다 — dev 브랜치에 SQL 로 직접 넣는다
-  const { neon } = await import("@neondatabase/serverless");
-  const sql = neon(process.env.DATABASE_URL!);
   const id = `LMretired${Date.now()}`.slice(0, 22).padEnd(22, "0");
-  await sql`INSERT INTO "Order" (id, "userId", status, "totalKRW", "orderName", "recipientName", "recipientPhone", "recipientAddress", method, "paidAt")
-            VALUES (${id}, ${userId}::uuid, 'PAID', 990000, 'Retired 의자', 'x', 'x', 'x', '카드', now())`;
-  await sql`INSERT INTO "OrderItem" (id, "orderId", "productSlug", "nameSnapshot", "priceSnapshotKRW", quantity)
-            VALUES (gen_random_uuid(), ${id}, 'retired-chair', 'Retired 의자', 990000, 1)`;
+  await sql(
+    `INSERT INTO "Order" (id, "userId", status, "totalKRW", "orderName", "recipientName", "recipientPhone", "recipientAddress", method, "paidAt")
+     VALUES ($1, $2::uuid, 'PAID', 990000, 'Retired 의자', 'x', 'x', 'x', '카드', now())`,
+    [id, userId],
+  );
+  await sql(
+    `INSERT INTO "OrderItem" (id, "orderId", "productSlug", "nameSnapshot", "priceSnapshotKRW", quantity)
+     VALUES (gen_random_uuid(), $1, 'retired-chair', 'Retired 의자', 990000, 1)`,
+    [id],
+  );
   await page.goto(`/orders/${id}`);
   await expect(page.getByText("Retired 의자").first()).toBeVisible();
   await page.goto(`/orders/${id}/complete`);

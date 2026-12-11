@@ -1,0 +1,23 @@
+# 새 보안 권고는 코드를 안 바꿔도 나온다. 관계없는 PR 을 막지 않게 ci 와 따로, 매주 그리고 의존성이 바뀔 때만 본다
+name: audit
+
+on:
+  schedule:
+    - cron: "0 0 * * 1" # 월요일 09:00 (한국 시간)
+  pull_request:
+    paths: [package.json, package-lock.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: npm audit --audit-level=high

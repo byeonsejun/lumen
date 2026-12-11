@@ -1,8 +1,5 @@
-import { config } from "dotenv";
 import { expect, test, type Page } from "@playwright/test";
-import { cartSettled, loginAsDemo } from "./helpers";
-
-config({ path: ".env.local" }); // dev 브랜치에만 쓴다
+import { cartSettled, loginAsDemo, sql } from "./helpers";
 
 async function add(page: Page, slug: string) {
   await page.goto(`/products/${slug}`);
@@ -122,8 +119,7 @@ test("승인 결과를 모르는 주문이 있으면 새로 결제하지 않고 
   await fillAndPay(page);
   await expect(page.getByText("끊김")).toBeVisible({ timeout: 20_000 });
   await page.unroute("**/checkout/success?**");
-  const { neon } = await import("@neondatabase/serverless");
-  await neon(process.env.DATABASE_URL!)`UPDATE "Order" SET "paymentKey" = 'sim_lost' WHERE id = ${orderId}`;
+  await sql(`UPDATE "Order" SET "paymentKey" = 'sim_lost' WHERE id = $1`, [orderId]);
 
   await page.goto("/checkout");
   await fillAndPay(page);
