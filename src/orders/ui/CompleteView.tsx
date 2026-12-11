@@ -3,10 +3,11 @@
 import dynamic from "next/dynamic";
 import { loadStage3D } from "@/three/idle";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { formatPrice, getProduct } from "@/catalog/query";
 import { arrangeRoom } from "@/room/arrange";
 import { posterUrl } from "@/three/models";
+import { useMedia } from "@/three/useMedia";
 
 const Stage3D = dynamic(loadStage3D, { ssr: false });
 const RoomScene = dynamic(() => import("@/room/RoomScene").then((m) => m.RoomScene), { ssr: false });
@@ -15,23 +16,21 @@ type Props = { orderId: string; totalKRW: number; paidAt: string; items: { slug:
 
 /** 결제 완료 — 방금 산 가구 위로 불이 하나씩 켜진다. 쇼룸 첫 장면의 스포트라이트와 짝이다 */
 export function CompleteView({ orderId, totalKRW, paidAt, items }: Props) {
-  const [env] = useState(() => ({
-    reduced: typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    touch: typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches,
-  }));
+  const reduced = useMedia("(prefers-reduced-motion: reduce)");
+  const touch = useMedia("(pointer: coarse)");
   // 카탈로그에서 사라진 상품은 장면에서 건너뛴다(주문 정보는 스냅샷으로 남아 있다)
   const layout = useMemo(
     () => arrangeRoom(items.flatMap((i) => (getProduct(i.slug) ? [{ product: getProduct(i.slug)!, quantity: i.quantity, color: i.color }] : []))),
     [items],
   );
-  const lights = env.reduced ? "on" : "sequence";
+  const lights = reduced ? "on" : "sequence";
   const first = items.find((i) => getProduct(i.slug));
 
   return (
     <div className="relative h-svh">
       <div data-testid="complete-room" data-lights={lights} data-paid-at={paidAt} className="absolute inset-0">
         <Stage3D poster={posterUrl(first ? getProduct(first.slug)!.polyhavenId : "sofa_02", 1024)} posterAlt="" className="h-full w-full" fallback={null}>
-          <RoomScene layout={layout} lights={lights} reducedMotion={env.reduced} touch={env.touch} />
+          <RoomScene layout={layout} lights={lights} reducedMotion={reduced} touch={touch} />
         </Stage3D>
       </div>
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-bg via-bg/70 to-transparent px-5 pb-10 pt-24 sm:px-10">

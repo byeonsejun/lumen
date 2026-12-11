@@ -104,6 +104,13 @@ test("동작 줄이기면 처음부터 불이 다 켜져 있다", async ({ brows
   const page = await ctx.newPage();
   await buyOne(page);
   await expect(page.getByRole("main").getByTestId("complete-room")).toHaveAttribute("data-lights", "on");
+  // 서버가 그린 화면을 이어받을 때도 같아야 한다 — 스크립트를 늦춰 HTML 이 먼저 다 그려지게 한다
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await new Promise((r) => setTimeout(r, 1_000));
+    await route.continue();
+  });
+  await page.reload();
+  await expect(page.getByRole("main").getByTestId("complete-room")).toHaveAttribute("data-lights", "on");
   await ctx.close();
 });
 
