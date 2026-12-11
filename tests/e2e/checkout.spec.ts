@@ -1,5 +1,8 @@
+import { config } from "dotenv";
 import { expect, test, type Page } from "@playwright/test";
 import { cartSettled, loginAsDemo } from "./helpers";
+
+config({ path: ".env.local" }); // dev 브랜치에만 쓴다
 
 async function add(page: Page, slug: string) {
   await page.goto(`/products/${slug}`);
@@ -104,4 +107,29 @@ test("동작 줄이기면 처음부터 불이 다 켜져 있다", async ({ brows
   await buyOne(page);
   await expect(page.getByTestId("complete-room")).toHaveAttribute("data-lights", "on");
   await ctx.close();
+});
+
+test("승인 결과를 모르는 주문이 있으면 새로 결제하지 않고 그 주문을 다시 확인한다", async ({ page }) => {
+  await loginAsDemo(page);
+  await add(page, "ember-sofa");
+  await page.goto("/checkout");
+  // 승인 응답이 끊긴 상태를 만든다 — 승인을 부르기 직전(paymentKey 만 남은 PENDING)에서 멈춘 주문
+  let orderId = "";
+  await page.route("**/checkout/success?**", async (route) => {
+    orderId = new URL(route.request().url()).searchParams.get("orderId")!;
+    await route.fulfill({ contentType: "text/html; charset=utf-8", body: "끊김" });
+  });
+  await fillAndPay(page);
+  await expect(page.getByText("끊김")).toBeVisible({ timeout: 20_000 });
+  await page.unroute("**/checkout/success?**");
+  const { neon } = await import("@neondatabase/serverless");
+  await neon(process.env.DATABASE_URL!)`UPDATE "Order" SET "paymentKey" = 'sim_lost' WHERE id = ${orderId}`;
+
+  await page.goto("/checkout");
+  await fillAndPay(page);
+  await expect(page).toHaveURL(new RegExp(`/checkout/pending\\?orderId=${orderId}$`), { timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "결제 결과를 확인하고 있어요" })).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "결제 결과 다시 확인" }).click();
+  await expect(page).toHaveURL(new RegExp(`/orders/${orderId}/complete$`), { timeout: 20_000 });
+  await expect(page.getByTestId("cart-count")).toHaveCount(0);
 });
