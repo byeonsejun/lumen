@@ -1,8 +1,5 @@
-import { config } from "dotenv";
 import { expect, test, type Page } from "@playwright/test";
-import { cartSettled, loginAsDemo } from "./helpers";
-
-config({ path: ".env.local" }); // dev 브랜치에만 쓴다
+import { cartSettled, loginAsDemo, sql } from "./helpers";
 
 async function add(page: Page, slug: string) {
   await page.goto(`/products/${slug}`);
@@ -41,7 +38,7 @@ test("결제 실패 화면에서 장바구니는 그대로", async ({ page }) =>
   await loginAsDemo(page);
   await add(page, "ember-sofa");
   await page.goto("/checkout/fail?code=PAY_PROCESS_CANCELED&message=%EC%82%AC%EC%9A%A9%EC%9E%90%EA%B0%80%20%EA%B2%B0%EC%A0%9C%EB%A5%BC%20%EC%B7%A8%EC%86%8C%ED%96%88%EC%8A%B5%EB%8B%88%EB%8B%A4");
-  await expect(page.getByText("사용자가 결제를 취소했습니다")).toBeVisible();
+  await expect(page.getByRole("main").getByText("사용자가 결제를 취소했습니다")).toBeVisible();
   await page.getByRole("link", { name: "장바구니로 돌아가기" }).click();
   await expect(page.getByTestId("cart-line-ember-sofa")).toBeVisible();
 });
@@ -61,7 +58,7 @@ test("금액을 바꾼 success 주소는 승인하지 않는다", async ({ page 
   });
   await page.getByRole("button", { name: /결제하기/ }).click();
   await expect(page).toHaveURL(/\/checkout\/fail\?reason=amount-mismatch/, { timeout: 20_000 });
-  await expect(page.getByText("결제 금액이 주문과 달라")).toBeVisible();
+  await expect(page.getByRole("main").getByText("결제 금액이 주문과 달라")).toBeVisible();
 });
 
 test("주문서에는 3D 가 없다", async ({ page }) => {
@@ -82,30 +79,38 @@ async function buyOne(page: Page) {
   return page.url().match(/orders\/(LM[0-9A-Za-z]{20})/)![1];
 }
 
+// 완료 화면은 main 안에서만 찾는다 — 스트리밍된 내용이 자리를 바꾸기 직전엔 숨은 사본이 잠깐 같이 있다(느린 CI 에서 걸린다)
 test("완료 화면 — 주문 번호 · 합계 · 3D 방", async ({ page }) => {
   const orderId = await buyOne(page);
-  await expect(page.getByText("주문이 완료됐어요")).toBeVisible();
-  await expect(page.getByText(orderId)).toBeVisible();
-  await expect(page.getByTestId("complete-total")).toHaveText("2,210,000원");
-  await expect(page.getByText("테스트 결제입니다. 실제 배송되지 않아요")).toBeVisible();
+  await expect(page.getByRole("main").getByText("주문이 완료됐어요")).toBeVisible();
+  await expect(page.getByRole("main").getByText(orderId)).toBeVisible();
+  await expect(page.getByRole("main").getByTestId("complete-total")).toHaveText("2,210,000원");
+  await expect(page.getByRole("main").getByText("테스트 결제입니다. 실제 배송되지 않아요")).toBeVisible();
   await page.goto(`/orders/${orderId}/complete?renderer=webgl2`);
-  await expect(page.getByTestId("stage-canvas")).toBeVisible();
-  await expect(page.getByTestId("complete-room")).toHaveAttribute("data-lights", "sequence");
+  await expect(page.getByRole("main").getByTestId("stage-canvas")).toBeVisible();
+  await expect(page.getByRole("main").getByTestId("complete-room")).toHaveAttribute("data-lights", "sequence");
 });
 
 test("완료 화면을 새로고침해도 결제는 그대로 한 번", async ({ page }) => {
   await buyOne(page);
-  const paidAt = await page.getByTestId("complete-room").getAttribute("data-paid-at");
+  const paidAt = await page.getByRole("main").getByTestId("complete-room").getAttribute("data-paid-at");
   expect(paidAt).toBeTruthy();
   await page.reload();
-  await expect(page.getByTestId("complete-room")).toHaveAttribute("data-paid-at", paidAt!);
+  await expect(page.getByRole("main").getByTestId("complete-room")).toHaveAttribute("data-paid-at", paidAt!);
 });
 
 test("동작 줄이기면 처음부터 불이 다 켜져 있다", async ({ browser }) => {
   const ctx = await browser.newContext({ reducedMotion: "reduce" });
   const page = await ctx.newPage();
   await buyOne(page);
-  await expect(page.getByTestId("complete-room")).toHaveAttribute("data-lights", "on");
+  await expect(page.getByRole("main").getByTestId("complete-room")).toHaveAttribute("data-lights", "on");
+  // 서버가 그린 화면을 이어받을 때도 같아야 한다 — 스크립트를 늦춰 HTML 이 먼저 다 그려지게 한다
+  await page.route("**/_next/static/**/*.js*", async (route) => {
+    await new Promise((r) => setTimeout(r, 1_000));
+    await route.continue();
+  });
+  await page.reload();
+  await expect(page.getByRole("main").getByTestId("complete-room")).toHaveAttribute("data-lights", "on");
   await ctx.close();
 });
 
@@ -122,8 +127,7 @@ test("승인 결과를 모르는 주문이 있으면 새로 결제하지 않고 
   await fillAndPay(page);
   await expect(page.getByText("끊김")).toBeVisible({ timeout: 20_000 });
   await page.unroute("**/checkout/success?**");
-  const { neon } = await import("@neondatabase/serverless");
-  await neon(process.env.DATABASE_URL!)`UPDATE "Order" SET "paymentKey" = 'sim_lost' WHERE id = ${orderId}`;
+  await sql(`UPDATE "Order" SET "paymentKey" = 'sim_lost' WHERE id = $1`, [orderId]);
 
   await page.goto("/checkout");
   await fillAndPay(page);

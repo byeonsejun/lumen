@@ -1,4 +1,20 @@
+import { Pool } from "@neondatabase/serverless";
 import { expect, type Page } from "@playwright/test";
+import { config } from "dotenv";
+import { configureNeon } from "@/server/neon";
+
+config({ path: ".env.local" }); // 로컬은 dev 브랜치에만 쓴다. CI 는 환경 변수의 빈 Postgres
+
+/** 생성된 Prisma 클라이언트는 ESM 전용이라 Playwright(CJS 변환)에서 못 불러온다 — SQL 로 직접 넣는다 */
+export async function sql(text: string, values: unknown[]) {
+  configureNeon();
+  const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  try {
+    await pool.query(text, values);
+  } finally {
+    await pool.end();
+  }
+}
 
 /** /login 의 데모 버튼으로 로그인한다. 브라우저 컨텍스트마다 새 임시 계정 */
 export async function loginAsDemo(page: Page, callbackUrl?: string) {
