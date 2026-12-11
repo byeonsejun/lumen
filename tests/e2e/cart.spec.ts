@@ -172,7 +172,7 @@ test("수량을 바꾸면 합계가 바뀐다", async ({ page }) => {
 test("목록 행을 누르면 방에서 그 가구가 강조된다", async ({ page }) => {
   await addFromDetail(page, "ember-sofa");
   await addFromDetail(page, "halo-lounge-chair");
-  await page.goto("/cart");
+  await page.goto("/cart?renderer=webgl2"); // 헤드리스는 GPU 가 없어 방이 곧 사라진다 — 3D 를 직접 켠다
   await page.getByTestId("cart-line-halo-lounge-chair").click();
   await expect(page.getByTestId("cart-line-halo-lounge-chair")).toHaveAttribute("data-focused", "true");
   await expect(page.getByTestId("cart-room")).toHaveAttribute("data-focused", "halo-lounge-chair|");
