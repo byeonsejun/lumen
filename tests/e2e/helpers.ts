@@ -1,5 +1,5 @@
 import { Pool } from "@neondatabase/serverless";
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
 import { config } from "dotenv";
 import { configureNeon } from "@/server/neon";
 
@@ -27,4 +27,13 @@ export async function loginAsDemo(page: Page, callbackUrl?: string) {
 /** 장바구니 저장이 서버까지 끝났는지(로그인 상태) — 바로 다른 페이지로 이동하면 진행 중인 요청이 끊긴다 */
 export async function cartSettled(page: Page) {
   await expect(page.getByTestId("cart-link")).not.toHaveAttribute("data-sync", "syncing", { timeout: 15_000 });
+}
+
+/**
+ * 3D 장면 위 이름표를 누른다. 장면이 바뀌는 동안 이름표는 화면 밖에 있을 수 있는데, 그때 click() 하면 Playwright 가
+ * 이름표를 보이게 하려고 페이지를 스크롤하고, 쇼룸은 스크롤로 장면을 정하므로 앞 장면으로 돌아가 이름표가 사라진다
+ */
+export async function clickLabel(label: Locator) {
+  await expect(label).toBeInViewport({ ratio: 1 });
+  await label.click();
 }
