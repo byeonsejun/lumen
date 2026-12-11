@@ -73,5 +73,5 @@ test("색을 고른 채 결제하면 주문 상세에 색 이름", async ({ page
   await expect(page).toHaveURL(/\/orders\/(LM[0-9A-Za-z]{20})\/complete$/, { timeout: 20_000 });
   const id = page.url().match(/orders\/(LM[0-9A-Za-z]{20})/)![1];
   await page.goto(`/orders/${id}`);
-  await expect(page.getByText("네이비")).toBeVisible();
+  await expect(page.getByRole("main").getByText("네이비")).toBeVisible();
 });

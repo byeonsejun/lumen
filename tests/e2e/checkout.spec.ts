@@ -38,7 +38,7 @@ test("결제 실패 화면에서 장바구니는 그대로", async ({ page }) =>
   await loginAsDemo(page);
   await add(page, "ember-sofa");
   await page.goto("/checkout/fail?code=PAY_PROCESS_CANCELED&message=%EC%82%AC%EC%9A%A9%EC%9E%90%EA%B0%80%20%EA%B2%B0%EC%A0%9C%EB%A5%BC%20%EC%B7%A8%EC%86%8C%ED%96%88%EC%8A%B5%EB%8B%88%EB%8B%A4");
-  await expect(page.getByText("사용자가 결제를 취소했습니다")).toBeVisible();
+  await expect(page.getByRole("main").getByText("사용자가 결제를 취소했습니다")).toBeVisible();
   await page.getByRole("link", { name: "장바구니로 돌아가기" }).click();
   await expect(page.getByTestId("cart-line-ember-sofa")).toBeVisible();
 });
@@ -58,7 +58,7 @@ test("금액을 바꾼 success 주소는 승인하지 않는다", async ({ page 
   });
   await page.getByRole("button", { name: /결제하기/ }).click();
   await expect(page).toHaveURL(/\/checkout\/fail\?reason=amount-mismatch/, { timeout: 20_000 });
-  await expect(page.getByText("결제 금액이 주문과 달라")).toBeVisible();
+  await expect(page.getByRole("main").getByText("결제 금액이 주문과 달라")).toBeVisible();
 });
 
 test("주문서에는 3D 가 없다", async ({ page }) => {

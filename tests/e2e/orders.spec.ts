@@ -40,7 +40,7 @@ test("주문 내역엔 결제 완료만", async ({ page }) => {
   await expect(rows).toContainText("Ember 3인 소파");
   await rows.click();
   await expect(page).toHaveURL(new RegExp(`/orders/${paid}$`));
-  await expect(page.getByText("카드(시뮬레이션)")).toBeVisible();
+  await expect(page.getByRole("main").getByText("카드(시뮬레이션)")).toBeVisible();
 });
 
 test("주문이 없으면 빈 안내", async ({ page }) => {
@@ -76,7 +76,7 @@ test("카탈로그에 없는 상품이 든 옛 주문도 상세가 열린다", a
     [id],
   );
   await page.goto(`/orders/${id}`);
-  await expect(page.getByText("Retired 의자").first()).toBeVisible();
+  await expect(page.getByRole("main").getByText("Retired 의자").first()).toBeVisible();
   await page.goto(`/orders/${id}/complete`);
   await expect(page.getByRole("main").getByText("주문이 완료됐어요")).toBeVisible();
 });
