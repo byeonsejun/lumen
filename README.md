@@ -128,6 +128,10 @@ DB 마이그레이션은 열을 더하고 기본키만 바꾸게 짜서, 기존 
 
 방은 장바구니로 만듭니다. 2차에서 만든 자동 배치를 시작점으로 쓰되, 여기서는 사용자가 넣은 크기가 정답이라 방을 넓히지 않고 남는 가구를 가운데에 둡니다. 가구를 누르면 그 순간부터 마우스 위치를 바닥 평면에 레이로 쏴서 끌고, 5cm 단위로 맞추고, 돌린 상태의 크기로 벽 안에 가둡니다. 겹치면 붉게 표시만 하고 막지는 않습니다. 화병은 탁자 위에 놓으면 상판 높이에 올라갑니다. 배치 계산은 모두 화면과 떼어 순수 함수로 만들고 테스트로 고정했습니다(`src/room/planner.ts`).
 
+3D를 못 그리는 기기에서는 같은 방을 **위에서 본 평면도**로 보여 줍니다. 전에는 안내 문구와 목록만 있어서, 가구를 옮겨도 어디에 놓였는지 알 수 없었습니다. 배치 계산을 화면과 떼어 둔 덕분에 그리는 부분만 SVG로 새로 만들었고, 끌기와 돌리기, 벽에서 멈추기, 저장은 3D와 같은 코드를 씁니다. 휴대폰에서 손가락으로 끌면 중간에 페이지 스크롤이 끼어들어 가구가 멈추는 문제는 마우스로는 보이지 않았고, 실제 터치 입력을 보내는 테스트로 찾았습니다.
+
+<img src="docs/screenshots/room-plan.png" width="70%" alt="3D를 못 그리는 기기에서 보이는 내 방 평면도" />
+
 마우스 없이도 화살표와 Q·E 키로 옮기고 돌릴 수 있습니다. 접근성을 위한 것이기도 하지만, 3D 화면의 좌표는 시점마다 달라서 e2e 테스트도 이 길로 위치를 잽니다. 휴대폰에서는 캔버스 위 손가락이 페이지를 스크롤하지 않고 가구를 끌거나 시점을 돌립니다.
 
 <img src="docs/screenshots/room-planner.png" alt="내 방에 놓아 보기 — 방 크기 입력과 가구 목록" />
@@ -165,7 +169,7 @@ npm run dev
 - `?tier=0|1|2`로 품질을 고정하고, `?adaptive=off`로 자동 조절을 끕니다.
 - `?renderer=webgl2|none`으로 렌더러를 강제로 바꿀 수 있습니다.
 - 로그인과 장바구니, 결제는 DB(Postgres)가 필요합니다. `.env.local`에 `DATABASE_URL`, `AUTH_SECRET`, 그리고 `PAYMENT_SIMULATION=true`를 넣으면 토스 결제창 없이 결제 흐름을 끝까지 돌려 볼 수 있습니다. 시뮬레이션은 운영 환경에서는 켜지지 않습니다.
-- 검사는 `npm run check`(lint · 타입 · 단위 테스트 155개), `npm run test:db`(DB 통합 테스트 50개), `npm run test:e2e`(Playwright 105개)입니다.
+- 검사는 `npm run check`(lint · 타입 · 단위 테스트 157개), `npm run test:db`(DB 통합 테스트 50개), `npm run test:e2e`(Playwright 108개)입니다.
 
 **스택** Next.js 16 · React 19 · TypeScript · three.js 0.187(WebGPURenderer, TSL) · React Three Fiber 9 · drei · zustand · Tailwind CSS 4 · Auth.js 5 · Prisma 7 · Neon Postgres · 토스페이먼츠 · Vitest · Playwright · Vercel
 

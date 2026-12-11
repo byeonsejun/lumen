@@ -110,10 +110,80 @@ test.describe("휴대폰", () => {
   });
 });
 
-test("3D 를 못 그리면 안내", async ({ page }) => {
-  await openRoom(page, [{ slug: "ember-sofa", quantity: 1 }], "renderer=none");
-  await expect(page.getByText("이 기기에서는 3D 를 그릴 수 없어요")).toBeVisible();
-  await expect(page.getByRole("link", { name: "장바구니로" }).first()).toBeVisible();
+test.describe("3D 를 못 그리는 기기 — 평면도", () => {
+  const PLAN_SOFA = "plan-item-ember-sofa|#0";
+
+  test("방 크기와 가구가 평면도로 나오고, 3D 전용 버튼은 없다", async ({ page }) => {
+    await openRoom(page, [{ slug: "ember-sofa", quantity: 1 }, { slug: "dusk-pendant", quantity: 1 }], "renderer=none");
+    await expect(page.getByTestId("floor-plan")).toBeVisible();
+    await expect(page.getByTestId(PLAN_SOFA)).toBeVisible();
+    await expect(page.getByTestId("plan-item-dusk-pendant|#0")).toBeVisible();
+    await page.getByTestId("room-size-width").fill("5.5");
+    await page.getByTestId("room-size-width").press("Enter");
+    await expect(page.getByTestId("floor-plan")).toContainText("가로 5.5m");
+    await expect(page.getByTestId("room-top-view")).toHaveCount(0);
+    await expect(page.getByTestId("stage-canvas")).toHaveCount(0);
+  });
+
+  test("끌면 손가락을 따라가고 벽에서 멈춘다", async ({ page }) => {
+    await openRoom(page, [{ slug: "ember-sofa", quantity: 1 }], "renderer=none");
+    const item = page.getByTestId(PLAN_SOFA);
+    await expect(item).toBeVisible();
+    const floor = (await page.getByTestId("plan-floor").boundingBox())!;
+    const width = Number(await page.getByTestId("room-size-width").inputValue());
+    const pxPerM = floor.width / width;
+    const x0 = await num(page, SOFA, "data-x");
+    const z0 = await num(page, SOFA, "data-z");
+    const box = (await item.boundingBox())!;
+    const [cx, cy] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(cx, cy);
+    await page.mouse.down();
+    await page.mouse.move(cx + pxPerM * 0.5, cy + pxPerM, { steps: 5 });
+    await expect(page.getByTestId(SOFA)).toHaveAttribute("data-selected", "true");
+    expect(Math.abs((await num(page, SOFA, "data-x")) - (x0 + 0.5))).toBeLessThanOrEqual(0.06);
+    expect(Math.abs((await num(page, SOFA, "data-z")) - (z0 + 1))).toBeLessThanOrEqual(0.06);
+    await page.mouse.move(floor.x + floor.width + 400, cy, { steps: 5 });
+    await page.mouse.up();
+    expect(await num(page, SOFA, "data-x")).toBeLessThanOrEqual(width / 2 - 1.807 / 2 + 0.001);
+    const after = (await item.boundingBox())!;
+    expect(after.x + after.width).toBeLessThanOrEqual(floor.x + floor.width + pxPerM * 0.03); // 고른 가구의 테두리 두께
+  });
+
+  test("돌리면 평면도에서도 가로세로가 바뀌고, 빈 곳을 누르면 선택이 풀린다", async ({ page }) => {
+    await openRoom(page, [{ slug: "ember-sofa", quantity: 1 }], "renderer=none");
+    await page.getByTestId(PLAN_SOFA).click();
+    await page.getByTestId("room-rotate-right").click();
+    const box = (await page.getByTestId(PLAN_SOFA).boundingBox())!;
+    expect(box.height).toBeGreaterThan(box.width);
+    const floor = (await page.getByTestId("plan-floor").boundingBox())!;
+    await page.mouse.click(floor.x + floor.width - 5, floor.y + floor.height - 5);
+    await expect(page.getByTestId(SOFA)).toHaveAttribute("data-selected", "false");
+  });
+});
+
+test.describe("휴대폰 평면도", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  test("손가락으로 가구를 끌면 페이지는 움직이지 않고, 빈 곳을 밀면 스크롤된다", async ({ page }) => {
+    await openRoom(page, [{ slug: "ember-sofa", quantity: 1 }], "renderer=none");
+    const box = (await page.getByTestId("plan-item-ember-sofa|#0").boundingBox())!;
+    const z0 = await num(page, SOFA, "data-z");
+    const cdp = await page.context().newCDPSession(page);
+    const swipe = async (x: number, from: number, to: number) => {
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y: from }] });
+      for (let i = 1; i <= 8; i++) await cdp.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: from + ((to - from) * i) / 8 }] });
+      await cdp.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    };
+    const x = box.x + box.width / 2;
+    await swipe(x, box.y + box.height / 2, box.y + box.height / 2 + 120);
+    await expect.poll(() => num(page, SOFA, "data-z")).toBeGreaterThan(z0 + 1);
+    const z1 = await num(page, SOFA, "data-z");
+    await swipe(x, box.y + box.height / 2 + 120, box.y + box.height / 2 + 60); // 위로 — 페이지가 스크롤될 수 있는 방향
+    await expect.poll(() => num(page, SOFA, "data-z")).toBeLessThan(z1);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    const floor = (await page.getByTestId("plan-floor").boundingBox())!;
+    await swipe(floor.x + floor.width - 10, floor.y + floor.height - 10, floor.y + 60);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  });
 });
 
 test("장바구니에서 내 방으로", async ({ page }) => {
