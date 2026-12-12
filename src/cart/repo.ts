@@ -1,5 +1,5 @@
 import { getProduct, normalizeColor } from "@/catalog/query";
-import { clampQuantity } from "@/commerce/pricing";
+import { clampQuantity, MAX_QUANTITY } from "@/commerce/pricing";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/server/db";
 import { lineKey, mergeLines, type CartLine } from "./lines";
@@ -31,11 +31,20 @@ export async function writeLine(userId: string, slug: string, qty: number, color
   });
 }
 
-/** 담기는 모르는 색을 원래 색으로 담는다(옛 링크의 ?color= 가 사라진 색이어도 담기는 된다) */
+/**
+ * 담기는 모르는 색을 원래 색으로 담는다(옛 링크의 ?color= 가 사라진 색이어도 담기는 된다).
+ * 읽고 → 더해서 → 쓰면 동시에 온 담기가 같은 값을 읽어 하나가 사라진다(5번 담아 2개).
+ * 더하기를 DB 한 문장(INSERT … ON CONFLICT)에 맡겨 줄 잠금 안에서 일어나게 한다
+ */
 export async function addToLine(userId: string, slug: string, qty: number, color = ""): Promise<void> {
+  if (!getProduct(slug)) return;
   const c = normalizeColor(slug, color);
-  const current = (await readCart(userId)).find((l) => lineKey(l) === lineKey({ slug, color: c }))?.quantity ?? 0;
-  await writeLine(userId, slug, current + qty, c);
+  const q = clampQuantity(qty);
+  await db().$executeRaw`
+    INSERT INTO "CartItem" ("userId", "productSlug", "color", "quantity", "updatedAt")
+    VALUES (${userId}::uuid, ${slug}, ${c}, ${q}, now())
+    ON CONFLICT ("userId", "productSlug", "color")
+    DO UPDATE SET "quantity" = LEAST("CartItem"."quantity" + EXCLUDED."quantity", ${MAX_QUANTITY}), "updatedAt" = now()`;
 }
 
 /**
