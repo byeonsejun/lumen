@@ -2,10 +2,12 @@
 
 import dynamic from "next/dynamic";
 import { loadStage3D } from "@/three/idle";
-import { useState } from "react";
+import Image from "next/image";
+import { useCallback, useState } from "react";
 import type { Product } from "@/catalog/types";
 import { colorOption } from "@/catalog/query";
 import { posterUrl } from "@/three/models";
+import { useQuality } from "@/three/quality/store";
 import { useColorParam } from "./useColorParam";
 
 // 데스크톱에서는 비율 대신 화면 높이에 맞춘다 — 4:3 이면 넓은 화면에서 뷰어 아래가 통째로 비었다
@@ -23,15 +25,31 @@ export function ProductViewer({ product }: { product: Product }) {
   const [showDims, setShowDims] = useState(false);
   const [color] = useColorParam(product.slug);
   const recolor = colorOption(product.slug, color)?.recolor;
+  // 3D 는 load 뒤에 시작하고 모델까지 받아야 보인다 — 그동안은 같은 자리에 제품 사진을 둔다.
+  // 상품을 옮겨 다니면 캔버스는 그대로라 어느 상품의 모델이 그려졌는지로 판단한다
+  const [readyId, setReadyId] = useState<string | null>(null);
+  const id = product.polyhavenId;
+  const onReady = useCallback(() => setReadyId(id), [id]);
+  // 3D 를 못 쓰는 기기에서는 이 사진을 그대로 둔다 — Stage3D 의 대체 사진은 원본이라 늦게 뜬다
+  const noRender = useQuality((s) => s.backend === "none");
+  const ready = readyId === id && !noRender;
   return (
     <div className="relative">
-      <Stage3D
-        poster={posterUrl(product.polyhavenId, 1024)}
-        posterAlt={product.name}
-        className={STAGE_CLASS}
-      >
-        <ViewerScene product={product} showDims={showDims} recolor={recolor} />
-      </Stage3D>
+      <div className="relative">
+        <Stage3D poster={posterUrl(id, 1024)} posterAlt={product.name} className={STAGE_CLASS} onReady={onReady} fallback={<div data-testid="stage-fallback" className={STAGE_CLASS} />}>
+          <ViewerScene product={product} showDims={showDims} recolor={recolor} />
+        </Stage3D>
+        <Image
+          data-testid="stage-poster"
+          src={posterUrl(id, 1024)}
+          alt={product.name}
+          aria-hidden={ready}
+          fill
+          priority
+          sizes="(min-width: 1024px) 680px, 100vw"
+          className={`pointer-events-none object-contain p-[12%] transition-[opacity,visibility] duration-500 ${ready ? "invisible opacity-0" : ""}`}
+        />
+      </div>
       <div className="absolute left-3 top-3 flex gap-2">
         <button
           type="button"
