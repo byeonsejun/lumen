@@ -10,6 +10,7 @@ import { AdaptiveQuality } from "./quality/AdaptiveQuality";
 import { initialTier } from "./quality/policy";
 import { QUALITY_PRESETS, type QualityTier } from "./quality/presets";
 import { useQuality } from "./quality/store";
+import { StageReadyContext } from "./stage-ready";
 
 type Props = {
   poster: string;
@@ -18,7 +19,11 @@ type Props = {
   children: ReactNode;
   /** 렌더링이 안 될 때 포스터 대신 보여 줄 것. null 이면 아무것도 그리지 않는다 */
   fallback?: ReactNode;
+  /** 장면의 모델이 처음 그려졌을 때 불린다(모델을 바꾸면 또 불린다) */
+  onReady?: () => void;
 };
+
+const noop = () => {};
 
 function parseTier(v: string | null): QualityTier | undefined {
   return v === "0" || v === "1" || v === "2" ? (Number(v) as QualityTier) : undefined;
@@ -48,7 +53,7 @@ async function initTier(search: URLSearchParams) {
   }
 }
 
-export function Stage3D({ poster, posterAlt, className, children, fallback }: Props) {
+export function Stage3D({ poster, posterAlt, className, children, fallback, onReady }: Props) {
   const [cap, setCap] = useState<RenderCapability | null>(null);
   // ssr:false 로만 쓰므로 window 를 바로 읽는다
   const [debug] = useState(() => new URLSearchParams(window.location.search).has("debug"));
@@ -91,7 +96,7 @@ export function Stage3D({ poster, posterAlt, className, children, fallback }: Pr
           onCreated={(state) => useQuality.getState().setBackend(rendererBackend(state.gl))}
         >
           <AdaptiveQuality />
-          {children}
+          <StageReadyContext value={onReady ?? noop}>{children}</StageReadyContext>
         </Canvas>
       )}
       {debug && <DebugHud />}

@@ -2,7 +2,7 @@
 
 import { Html } from "@react-three/drei";
 import type { ThreeEvent } from "@react-three/fiber";
-import { useEffect, useMemo, useState } from "react";
+import { useContext, useEffect, useMemo, useState } from "react";
 import { Box3, Mesh, SRGBColorSpace, TextureLoader, Vector3, type Group, type MeshStandardMaterial, type Object3D, type Texture } from "three";
 import type { Recolor } from "@/catalog/types";
 import { recolorMaterial } from "./recolor";
@@ -11,6 +11,7 @@ import { loadModel } from "./loadModel";
 import { modelUrl, posterUrl } from "./models";
 import { QUALITY_PRESETS } from "./quality/presets";
 import { useQuality } from "./quality/store";
+import { StageReadyContext } from "./stage-ready";
 
 type Props = {
   id: string;
@@ -75,6 +76,15 @@ export function ProductModel({ id, onClick, castShadow = true, dimensionsMm, rec
     clone.position.set(-center.x, -box.min.y, -center.z);
     return clone;
   }, [loaded, castShadow, dimensionsMm, recolor]);
+
+  // 붙인 다음 프레임에 그려진다 — 그 뒤에 알려야 사진을 걷어도 빈 화면이 끼지 않는다
+  const ready = useContext(StageReadyContext);
+  const shown = object !== null || failed;
+  useEffect(() => {
+    if (!shown) return;
+    const id = requestAnimationFrame(() => requestAnimationFrame(ready));
+    return () => cancelAnimationFrame(id);
+  }, [shown, object, ready]);
 
   const handleClick = onClick
     ? (e: ThreeEvent<MouseEvent>) => {
