@@ -32,6 +32,18 @@ describe("cart repo", () => {
     expect((await readCart(u)).map((l) => l.slug)).toEqual(["ember-sofa", "halo-lounge-chair"]);
   });
 
+  // 담기는 읽고 → 더해서 → 쓴다. 두 요청이 같은 값을 읽으면 하나가 사라졌다(탭 두 개 · 빠른 연타)
+  it("동시에 담아도 수량이 빠지지 않는다", async () => {
+    await Promise.all(Array.from({ length: 5 }, () => addToLine(u, "ember-sofa", 1)));
+    expect(await readCart(u)).toEqual([{ slug: "ember-sofa", quantity: 5 }]);
+  });
+
+  it("담기도 9 에서 자른다", async () => {
+    await writeLine(u, "ember-sofa", 8);
+    await addToLine(u, "ember-sofa", 3);
+    expect(await readCart(u)).toEqual([{ slug: "ember-sofa", quantity: 9 }]);
+  });
+
   it("로그인 순간 합치기는 9 에서 자른다", async () => {
     await writeLine(u, "ember-sofa", 6);
     expect(await mergeIntoCart(u, [{ slug: "ember-sofa", quantity: 5 }, { slug: "ghost", quantity: 1 }], "merge-11111111")).toEqual([{ slug: "ember-sofa", quantity: 9 }]);
