@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { formatPrice } from "@/catalog/query";
 import { priceLines } from "@/commerce/pricing";
+import { lineKey } from "@/cart/lines";
 import { useCart } from "@/cart/useCart";
 import { PayButton } from "@/payments/PayButton";
 import { ColorBadge } from "@/catalog/ColorBadge";
@@ -52,7 +53,7 @@ export function CheckoutView() {
         <h2 className="text-sm text-muted">주문 상품</h2>
         <ul className="mt-3 grid gap-2 text-sm">
           {lines.map((l) => (
-            <li key={l.slug} className="flex justify-between gap-3">
+            <li key={lineKey(l)} className="flex justify-between gap-3">
               <span className="truncate">
                 {l.name} <span className="text-muted">× {l.quantity}</span> <ColorBadge slug={l.slug} color={l.color} />
               </span>
